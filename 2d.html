@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Deepest Stab</title>
+  <style>
+    canvas { background: #1a1a1a; display: block; margin: 0 auto; }
+    body { text-align: center; color: white; font-family: sans-serif; }
+  </style>
+</head>
+<body>
+  <h1>Deepest Stab</h1>
+  <p>← → to move | W/S to tilt sword | Use sword to climb and stab the dragon!</p>
+  <canvas id="game" width="800" height="400"></canvas>
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    let knight = { x: 50, y: 300, width: 20, height: 40, vx: 0, vy: 0 };
+    let gravity = 0.5;
+    let swordLength = 40;
+    let swordAngle = 0;
+    let attempt = 1;
+    let keys = {};
+
+    const groundY = 350;
+    const dragon = { x: 750, y: 180, width: 50, height: 100 };
+
+    // Level terrain changes with sword length
+    function getPlatforms() {
+      const baseY = 320;
+      const step = Math.floor(swordLength / 20);
+      return Array.from({ length: step }, (_, i) => ({
+        x: 150 + i * 120,
+        y: baseY - i * 30,
+        width: 100,
+        height: 10
+      }));
+    }
+
+    document.addEventListener("keydown", e => keys[e.key.toLowerCase()] = true);
+    document.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+    function resetGame() {
+      knight.x = 50;
+      knight.y = 300;
+      swordLength += 20;
+      swordAngle = 0;
+      attempt++;
+    }
+
+    function update(platforms) {
+      knight.vx = 0;
+      if (keys["arrowright"]) knight.vx = 2;
+      if (keys["arrowleft"]) knight.vx = -2;
+
+      if (keys["w"]) swordAngle -= 0.05;
+      if (keys["s"]) swordAngle += 0.05;
+
+      swordAngle = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, swordAngle));
+
+      knight.vy += gravity;
+      knight.x += knight.vx;
+      knight.y += knight.vy;
+
+      // Ground collision
+      if (knight.y + knight.height > groundY) {
+        knight.y = groundY - knight.height;
+        knight.vy = 0;
+      }
+
+      // Platform collision
+      for (let p of platforms) {
+        if (
+          knight.x + knight.width > p.x &&
+          knight.x < p.x + p.width &&
+          knight.y + knight.height > p.y &&
+          knight.y + knight.height < p.y + p.height + 10
+        ) {
+          knight.y = p.y - knight.height;
+          knight.vy = 0;
+        }
+      }
+
+      // Sword tip position
+      let tipX = knight.x + knight.width + Math.cos(swordAngle) * swordLength;
+      let tipY = knight.y + knight.height / 2 + Math.sin(swordAngle) * swordLength;
+
+      // Sword parkour boost
+      let tipHitsSurface = tipY > groundY && tipX > 0 && tipX < canvas.width;
+      for (let p of platforms) {
+        if (
+          tipX > p.x &&
+          tipX < p.x + p.width &&
+          tipY > p.y &&
+          tipY < p.y + p.height + 5
+        ) {
+          tipHitsSurface = true;
+        }
+      }
+      if (tipHitsSurface && knight.vx !== 0) {
+        knight.y -= 2.5;
+        knight.vy -= 0.5;
+      }
+
+      // Dragon stab
+      if (
+        tipX > dragon.x &&
+        tipY > dragon.y &&
+        tipY < dragon.y + dragon.height
+      ) {
+        alert("You stabbed the dragon!\nDepth: " + Math.floor(swordLength) + "px\nAttempt #" + attempt);
+        resetGame();
+      }
+
+      if (knight.y > canvas.height) {
+        alert("You fell! Try again.");
+        resetGame();
+      }
+    }
+
+    function drawKnight() {
+      ctx.fillStyle = "#ccc";
+      ctx.fillRect(knight.x, knight.y, knight.width, knight.height);
+      ctx.fillStyle = "#888";
+      ctx.fillRect(knight.x, knight.y - 10, knight.width, 10);
+      ctx.fillStyle = "#555";
+      ctx.fillRect(knight.x - 10, knight.y + 10, 8, 20);
+    }
+
+    function drawSword() {
+      ctx.save();
+      ctx.translate(knight.x + knight.width, knight.y + knight.height / 2);
+      ctx.rotate(swordAngle);
+      ctx.fillStyle = "#555";
+      ctx.fillRect(-6, -6, 6, 12);
+      ctx.fillStyle = "silver";
+      ctx.beginPath();
+      ctx.moveTo(0, -2);
+      ctx.lineTo(swordLength - 6, -2);
+      ctx.lineTo(swordLength, 0);
+      ctx.lineTo(swordLength - 6, 2);
+      ctx.lineTo(0, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawDragon() {
+      ctx.fillStyle = "darkred";
+      ctx.fillRect(dragon.x, dragon.y, dragon.width, dragon.height);
+      ctx.fillStyle = "red";
+      ctx.beginPath();
+      ctx.arc(dragon.x + 25, dragon.y, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "yellow";
+      ctx.fillRect(dragon.x + 18, dragon.y - 5, 4, 4);
+      ctx.fillRect(dragon.x + 28, dragon.y - 5, 4, 4);
+    }
+
+    function drawPlatforms(platforms) {
+      ctx.fillStyle = "#666";
+      for (let p of platforms) {
+        ctx.fillRect(p.x, p.y, p.width, p.height);
+      }
+    }
+
+    function draw(platforms) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#333";
+      ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+      drawPlatforms(platforms);
+      drawKnight();
+      drawSword();
+      drawDragon();
+      ctx.fillStyle = "white";
+      ctx.font = "16px sans-serif";
+      ctx.fillText("Sword Length: " + Math.floor(swordLength) + "px", 10, 20);
+      ctx.fillText("Attempt: " + attempt, 10, 40);
+    }
+
+    function loop() {
+      const platforms = getPlatforms();
+      update(platforms);
+      draw(platforms);
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
